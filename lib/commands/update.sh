@@ -415,8 +415,9 @@ _update_all() {
   local entries; entries="$(index_all)"
   [[ -n "${entries//[$'\n'[:space:]]/}" ]] || die "No sites registered. Add one with 'server add'."
 
+  # fd 3, not stdin: ssh in the loop body would swallow the remaining lines.
   local targets=() domain srv
-  while IFS=$'\t' read -r domain srv || [[ -n "$domain" ]]; do
+  while IFS=$'\t' read -r -u 3 domain srv || [[ -n "$domain" ]]; do
     [[ -z "$domain" ]] && continue
     [[ -n "$OPT_SERVER" && "$srv" != "$OPT_SERVER" ]] && continue
     if [[ -n "$fw_filter" ]]; then
@@ -430,7 +431,7 @@ _update_all() {
       fi
     fi
     targets+=("$domain")
-  done <<<"$entries"
+  done 3<<<"$entries"
 
   banner "update --all — ${#targets[@]} site(s)${fw_filter:+ (${fw_filter})}"
   if (( ${#targets[@]} == 0 )); then
