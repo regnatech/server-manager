@@ -82,7 +82,7 @@ _release_current() {
 _release_list() {
   local names current; names="$(_release_names)"; current="$(_release_current)"
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind releases),$(json_kv_raw value "{$(json_kv_string current "$current"),$(json_kv_raw items "$(_release_list_json "$names" "$current")")}")}"
+    local _jv="{$(json_kv_string current "$current"),$(json_kv_raw items "$(_release_list_json "$names" "$current")")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind releases),\"value\":${_jv}}"
     return
   fi
   section "Releases — ${SITE_DOMAIN}"
@@ -154,7 +154,7 @@ EOF
   step "Reloading services" deploy_restart_php_fpm "$SITE_PHP_VERSION" || warn "PHP-FPM reload reported a problem."
   ok "Released ${ts} (atomic). Roll back instantly with 'server release rollback ${site}'."
   notify_send success "Released ${site}" "Atomic release ${ts}" || true
-  if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind release_done),$(json_kv_raw value "{$(json_kv_string release "$ts")}")}"; fi
+  if json_mode; then local _jv="{$(json_kv_string release "$ts")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind release_done),\"value\":${_jv}}"; fi
 }
 
 # Instant rollback: repoint `current` to the previous (or named) release.

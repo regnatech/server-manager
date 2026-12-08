@@ -57,7 +57,7 @@ cmd_upload() {
   fi
 
   ok "Uploaded to ${server}:${rpath}"
-  if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind upload_done),$(json_kv_raw value "{$(json_kv_string path "$rpath")}")}"; fi
+  if json_mode; then local _jv="{$(json_kv_string path "$rpath")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind upload_done),\"value\":${_jv}}"; fi
 }
 
 # upload_chown_suffix <remote_path> <app_root> <app_user> — the command tail that

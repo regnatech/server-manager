@@ -437,7 +437,7 @@ _add_plan_emit() {
   fields+="]"
 
   local value; value="{$(json_kv_string command add),$(json_kv_raw fields "$fields")}"
-  ui_emit "{\"t\":\"data\",$(json_kv_string kind plan),$(json_kv_raw value "$value")}"
+  local _jv="$value"; ui_emit "{\"t\":\"data\",$(json_kv_string kind plan),\"value\":${_jv}}"
 }
 
 # _add_apply_json — provision a site from the uploaded answer bundle, streaming

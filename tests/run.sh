@@ -693,6 +693,24 @@ t_true  "composer php: lints"                               bash -n <(printf '%s
 CV_OFF="$(global_get() { return 0; }; ssh_app_exec() { printf '%s' "$2"; }; deploy_composer /a)"
 t_false "composer php: no version, no prelude"              grep -qF 'command -v php8' <<<"$CV_OFF"
 
+# JSON data events stay one valid object each. On bash 3.2 `"$(f "{a,b}")"` inside an
+# argument brace-expanded the object into two broken events (`server logs` via MCP).
+_logs_json_fixture() {
+  SRVMGR_JSON=1; OPT_SERVER=""
+  registry_resolve_for_site() { printf 'prod'; }
+  ssh_use_server() { :; }
+  site_load() { SITE_FRAMEWORK=laravel; SITE_APP_ROOT=/var/www/a; }
+  ssh_exec() {
+    if [[ "$1" == for* ]]; then printf '/var/www/a/storage/logs/laravel.log'; else printf '%s\n' 'one' '"two",three'; fi
+  }
+  cmd_logs a.test laravel -n 5
+}
+if command -v python3 >/dev/null 2>&1; then
+  LOGS_JSON="$( _logs_json_fixture )"
+  t_true "logs json: every line is one JSON object" python3 -c 'import json,sys; ls=[l for l in sys.stdin.read().splitlines() if l.strip()]; assert len(ls)==2; [json.loads(l)["value"]["type"] for l in ls]' <<<"$LOGS_JSON"
+  t_true "logs json: lines survive commas and quotes" grep -qF '"lines":["one","\"two\",three"]' <<<"$LOGS_JSON"
+fi
+
 # MCP: JSON printed by the remote command (tinker's `[true,true]`, a bare object) is output, not a CLI event.
 if command -v python3 >/dev/null 2>&1; then
   MCP_BIN="$(mktemp)"

@@ -171,7 +171,7 @@ _git_cmd_status() {
   porcelain="$(_git_run "$app_root" "git status --porcelain 2>/dev/null" || true)"
   local value; value="$(_git_status_json "$branch" "$upstream" "${ahead:-0}" "${behind:-0}" "$porcelain")"
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind git_status),$(json_kv_raw value "$value")}"
+    local _jv="$value"; ui_emit "{\"t\":\"data\",$(json_kv_string kind git_status),\"value\":${_jv}}"
   else
     section "git status — ${branch}"
     say "  upstream: ${upstream:-none}  (ahead ${ahead:-0}, behind ${behind:-0})"
@@ -226,7 +226,7 @@ _git_cmd_pr() {
     || die "Could not create the PR. Set a GitHub token (server config set github_token …) or run 'gh auth login' on ${site}'s server."
   local url; url="$(printf '%s\n' "$out" | grep -Eo 'https://[^ ]+' | tail -1)"
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind pr),$(json_kv_raw value "{$(json_kv_string url "$url"),$(json_kv_string title "$title"),$(json_kv_string base "$base")}")}"
+    local _jv="{$(json_kv_string url "$url"),$(json_kv_string title "$title"),$(json_kv_string base "$base")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind pr),\"value\":${_jv}}"
   else
     ok "Pull request created: ${url:-$out}"
   fi
@@ -255,7 +255,7 @@ _git_cmd_merge() {
   ssh_app_exec "$app_root" "git merge --no-edit $(shq "$branch")" >/dev/null 2>&1 || rc=$?
   if (( rc == 0 )); then
     ok "Merged '${branch}' cleanly."
-    if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind git_merge),$(json_kv_raw value "{$(json_kv_raw clean true)}")}"; fi
+    if json_mode; then local _jv="{$(json_kv_raw clean true)}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind git_merge),\"value\":${_jv}}"; fi
     return 0
   fi
 
@@ -303,7 +303,7 @@ _git_cmd_resolve() {
   fi
   local remaining; remaining="$(ssh_app_exec "$app_root" "git diff --name-only --diff-filter=U | sed '/^$/d' | wc -l" 2>/dev/null || echo '?')"
   ok "Resolved ${path}. Remaining conflicts: ${remaining}."
-  if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind git_resolved),$(json_kv_raw value "{$(json_kv_string path "$path"),$(json_kv_raw remaining "${remaining:-0}")}")}"; fi
+  if json_mode; then local _jv="{$(json_kv_string path "$path"),$(json_kv_raw remaining "${remaining:-0}")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind git_resolved),\"value\":${_jv}}"; fi
   return 0
 }
 
@@ -393,7 +393,7 @@ EOF
   fi
 
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_key),$(json_kv_raw value "{$(json_kv_string repo "$repo"),$(json_kv_string remote "$new_remote"),$(json_kv_string public_key "$pub"),$(json_kv_string add_url "https://github.com/${repo}/settings/keys/new")}")}"
+    local _jv="{$(json_kv_string repo "$repo"),$(json_kv_string remote "$new_remote"),$(json_kv_string public_key "$pub"),$(json_kv_string add_url "https://github.com/${repo}/settings/keys/new")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_key),\"value\":${_jv}}"
   else
     section "Add this deploy key to GitHub"
     say ""

@@ -49,7 +49,7 @@ cmd_diff() {
   if json_mode; then
     local value="{$(json_kv_string branch "$branch"),$(json_kv_string from "$from"),$(json_kv_string to "$to"),"
     value+="$(json_kv_raw ahead "${ahead:-0}"),$(json_kv_raw commits "$commits"),$(json_kv_raw migrations "$migrations")}"
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_diff),$(json_kv_raw value "$value")}"
+    local _jv="$value"; ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_diff),\"value\":${_jv}}"
     return
   fi
 

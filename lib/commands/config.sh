@@ -50,7 +50,7 @@ _config_set() {
   [[ -n "$key" ]] || die "Usage: server config set <key> <value>"
   _config_known "$key" || die "Unknown setting '${key}'. See 'server config list'."
   global_set "$key" "$value"
-  json_mode && { ui_emit "{\"t\":\"data\",$(json_kv_string kind config_set),$(json_kv_raw value "{$(json_kv_string key "$key")}")}"; return; }
+  json_mode && { local _jv="{$(json_kv_string key "$key")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind config_set),\"value\":${_jv}}"; return; }
   ok "Saved ${key}."
 }
 

@@ -39,7 +39,7 @@ cmd_logs() {
   [[ -n "$remote_file" ]] || die "No ${type} log found for ${domain} (looked in: ${candidates})."
 
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind logs_meta),$(json_kv_raw value "{$(json_kv_string type "$type"),$(json_kv_string file "$remote_file")}")}"
+    local _jv="{$(json_kv_string type "$type"),$(json_kv_string file "$remote_file")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind logs_meta),\"value\":${_jv}}"
     if [[ "$follow" == 1 ]]; then
       # Live tail: one log event per line, indefinitely (the UI closes it).
       ssh_exec "tail -n ${lines} -F $(shq "$remote_file")" 2>/dev/null | while IFS= read -r line; do
@@ -47,7 +47,7 @@ cmd_logs() {
       done
     else
       local out; out="$(ssh_exec "tail -n ${lines} $(shq "$remote_file")" 2>/dev/null || true)"
-      ui_emit "{\"t\":\"data\",$(json_kv_string kind logs),$(json_kv_raw value "{$(json_kv_string type "$type"),$(json_kv_string file "$remote_file"),$(json_kv_raw lines "$(_logs_lines_json "$out")")}")}"
+      local _jv="{$(json_kv_string type "$type"),$(json_kv_string file "$remote_file"),$(json_kv_raw lines "$(_logs_lines_json "$out")")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind logs),\"value\":${_jv}}"
     fi
     return
   fi

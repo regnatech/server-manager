@@ -472,7 +472,7 @@ _update_all() {
   done
 
   ok "Done: ${ok_c} deployed, ${fail_c} failed (of ${#targets[@]})."
-  if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_all),$(json_kv_raw value "{$(json_kv_raw total "${#targets[@]}"),$(json_kv_raw deployed "$ok_c"),$(json_kv_raw failed "$fail_c")}")}"; fi
+  if json_mode; then local _jv="{$(json_kv_raw total "${#targets[@]}"),$(json_kv_raw deployed "$ok_c"),$(json_kv_raw failed "$fail_c")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind deploy_all),\"value\":${_jv}}"; fi
   return 0
 }
 

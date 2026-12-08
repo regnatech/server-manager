@@ -23,7 +23,7 @@ _notify_status() {
   [[ -n "$slack" ]] && sb=true
   [[ -n "$tg" && -n "$(global_get notify_telegram_chat)" ]] && tb=true
   if json_mode; then
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind notify),$(json_kv_raw value "{$(json_kv_raw slack "$sb"),$(json_kv_raw telegram "$tb")}")}"
+    local _jv="{$(json_kv_raw slack "$sb"),$(json_kv_raw telegram "$tb")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind notify),\"value\":${_jv}}"
     return
   fi
   section "Notifications"

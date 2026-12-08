@@ -86,7 +86,7 @@ cmd_env() {
     show|list)
       local content; content="$(env_get_all "$app_root")"
       if json_mode; then
-        ui_emit "{\"t\":\"data\",$(json_kv_string kind env),$(json_kv_raw value "{$(json_kv_string content "$content")}")}"
+        local _jv="{$(json_kv_string content "$content")}"; ui_emit "{\"t\":\"data\",$(json_kv_string kind env),\"value\":${_jv}}"
       else
         [[ -n "$content" ]] || { info "No .env at $(_env_file "$app_root") (or it's empty)."; return 0; }
         printf '%s\n' "$content"

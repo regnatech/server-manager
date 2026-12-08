@@ -98,7 +98,7 @@ cmd_metrics() {
     value+="$(json_kv_raw mem "{$(json_kv_raw used "${mem_used:-0}"),$(json_kv_raw total "${mem_total:-0}"),$(json_kv_raw pct "${mem_pct:-0}")}"),"
     value+="$(json_kv_raw disk "{$(json_kv_raw used "${disk_used:-0}"),$(json_kv_raw total "${disk_total:-0}"),$(json_kv_raw pct "${disk_pct:-0}")}"),"
     value+="$(json_kv_raw services "$services_json")}"
-    ui_emit "{\"t\":\"data\",$(json_kv_string kind metrics),$(json_kv_raw value "$value")}"
+    local _jv="$value"; ui_emit "{\"t\":\"data\",$(json_kv_string kind metrics),\"value\":${_jv}}"
     return
   fi
 
