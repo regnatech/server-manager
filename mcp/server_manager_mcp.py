@@ -76,6 +76,10 @@ def run_server(args, timeout=120):
         try:
             ev = json.loads(line)
         except ValueError:
+            ev = None
+        # Only `{"t": ...}` objects are CLI events; any other line (JSON printed by the remote
+        # command, e.g. tinker's `[true,true]`) is plain output.
+        if not isinstance(ev, dict) or "t" not in ev:
             noise.append(line)
             continue
         t = ev.get("t")

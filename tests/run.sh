@@ -681,6 +681,18 @@ t_true  "composer php: lints"                               bash -n <(printf '%s
 CV_OFF="$(global_get() { return 0; }; ssh_app_exec() { printf '%s' "$2"; }; deploy_composer /a)"
 t_false "composer php: no version, no prelude"              grep -qF 'command -v php8' <<<"$CV_OFF"
 
+# MCP: JSON printed by the remote command (tinker's `[true,true]`, a bare object) is output, not a CLI event.
+if command -v python3 >/dev/null 2>&1; then
+  MCP_BIN="$(mktemp)"
+  printf '#!/bin/sh\nprintf "%%s\\n" "[true,true]" "{\\"a\\":1}" "42" "{\\"t\\":\\"done\\",\\"ok\\":true}"\n' >"$MCP_BIN"
+  chmod +x "$MCP_BIN"
+  MCP_OUT="$(SM_BIN="$MCP_BIN" python3 -c 'import sys, json; sys.path.insert(0, sys.argv[1]); import server_manager_mcp as m; print(json.dumps(m.run_server(["php"])))' "$ROOT/mcp" 2>&1)"
+  rm -f "$MCP_BIN"
+  t_true "mcp: non-event JSON lines do not crash"   grep -qF '"ok": true' <<<"$MCP_OUT"
+  t_true "mcp: a JSON list stays in raw output"     grep -qF '[true,true]' <<<"$MCP_OUT"
+  t_true "mcp: a JSON object without t stays raw"   grep -qF '{\"a\":1}' <<<"$MCP_OUT"
+fi
+
 # ---------------------------------------------------------------------------
 printf '\n────────────────────────────\n'
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"
