@@ -14,6 +14,34 @@ _php_bin_prelude() {
 # is_laravel_like <framework>
 _is_laravel_like() { [[ "$1" == "laravel" || "$1" == "statamic" ]]; }
 
+# deploy_laravel_bootstrap_env <app_root> <app_url>
+#   First deploy: a fresh clone has no .env (it is never in git), so artisan
+#   would boot with no APP_KEY and a 500 on every page. Create it from
+#   .env.example with production defaults and a new key. Prints "created" when
+#   it wrote one; a .env that already exists is left untouched. Runs as the app
+#   user so the file keeps the owner PHP-FPM reads it as.
+deploy_laravel_bootstrap_env() {
+  local app_root="$1" url="$2"
+  ssh_app_script <<EOF
+set -e
+cd $(shq "$app_root")
+[ -f .env ] && exit 0
+[ -f .env.example ] || { echo "No .env and no .env.example to start from." >&2; exit 1; }
+key="base64:\$(head -c 32 /dev/urandom | base64)"
+umask 027
+awk -v url=$(shq "$url") -v key="\$key" '
+  BEGIN{ v["APP_ENV"]="production"; v["APP_DEBUG"]="false"; v["APP_URL"]=url; v["APP_KEY"]=key
+         o[1]="APP_ENV"; o[2]="APP_DEBUG"; o[3]="APP_URL"; o[4]="APP_KEY" }
+  { done=0
+    for (i=1;i<=4;i++){ k=o[i]; if (k in v && index(\$0, k"=")==1){ print k"="v[k]; delete v[k]; done=1; break } }
+    if (!done) print }
+  END{ for (i=1;i<=4;i++){ k=o[i]; if (k in v) print k"="v[k] } }
+' .env.example > .env
+chmod 640 .env
+echo created
+EOF
+}
+
 # deploy_laravel_down <app_root> <php_version>
 deploy_laravel_down() {
   local app_root="$1" ver="$2"

@@ -36,14 +36,47 @@ _deploy_git_auth_url() {
   printf '%s' "$remote"
 }
 
-# deploy_git_clone <app_root> <remote> <branch> — bootstrap a first deploy by
-# fetching <remote> into a fresh repo at <app_root>. Safe to run in a directory
-# 'add' already created (e.g. holding a generated .env): existing untracked
-# files are kept, and 'origin' is set to the clean, token-free URL.
+# deploy_key_dir <site> — where `server git deploy-key` keeps a site's key.
+deploy_key_dir() { printf '%s/keys/%s' "$REMOTE_ETC" "$1"; }
+
+# deploy_key_ssh_command <site> — the core.sshCommand that pins a site's deploy
+# key by absolute path, so it works whatever HOME the deploy runs with.
+deploy_key_ssh_command() {
+  local dir; dir="$(deploy_key_dir "$1")"
+  printf 'ssh -i %s/deploy_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=%s/known_hosts' "$dir" "$dir"
+}
+
+# deploy_git_prepare_root <app_root> — make sure the checkout directory exists
+# and belongs to the app user before the first clone. 'add' only registers the
+# site, and git runs as the app user, which cannot create a directory under a
+# root-owned parent (or write into an empty one root left behind). A directory
+# that already holds files is never re-owned.
+deploy_git_prepare_root() {
+  local app_root="$1" owner="${_SSH_APP_USER:-}" d
+  d="$(shq "$app_root")"
+  if [[ -n "$owner" ]]; then
+    local o; o="$(shq "$owner")"
+    ssh_sudo "if [ ! -d $d ]; then install -d -m 755 -o $o -g $o $d; elif [ -z \"\$(ls -A $d)\" ]; then chown $o:$o $d; fi"
+  else
+    ssh_sudo "mkdir -p $d"
+  fi
+}
+
+# deploy_git_clone <app_root> <remote> <branch> [site] — bootstrap a first deploy
+# by fetching <remote> into a fresh repo at <app_root>, creating the directory
+# first. Safe to run in a directory 'add' already created (e.g. holding a
+# generated .env): existing untracked files are kept, and 'origin' is set to the
+# clean, token-free URL. With [site], an SSH remote uses the site's deploy key
+# from the very first fetch (when `server git deploy-key` has created one).
 deploy_git_clone() {
-  local app_root="$1" remote="$2" branch="$3" auth
+  local app_root="$1" remote="$2" branch="$3" site="${4:-}" auth pin=":"
   auth="$(_deploy_git_auth_url "$remote")"
-  ssh_app_exec "$app_root" "git init -q && { git remote get-url origin >/dev/null 2>&1 || git remote add origin $(shq "$remote"); } && git fetch --depth 1 $(shq "$auth") $(shq "$branch") && git checkout -f -B $(shq "$branch") FETCH_HEAD"
+  if [[ -n "$site" && "$remote" != http* ]]; then
+    local key; key="$(deploy_key_dir "$site")/deploy_ed25519"
+    pin="if [ -r $(shq "$key") ]; then git config core.sshCommand $(shq "$(deploy_key_ssh_command "$site")"); fi"
+  fi
+  deploy_git_prepare_root "$app_root" || return 1
+  ssh_app_exec "$app_root" "git init -q && { git remote get-url origin >/dev/null 2>&1 || git remote add origin $(shq "$remote"); } && { $pin; } && git fetch --depth 1 $(shq "$auth") $(shq "$branch") && git checkout -f -B $(shq "$branch") FETCH_HEAD"
 }
 
 # deploy_git_pull <app_root> <branch> [remote] — update the checkout to the

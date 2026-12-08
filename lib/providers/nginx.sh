@@ -95,8 +95,35 @@ nginx_vhost_has_tls() {
 #   Obtain/renew a Let's Encrypt cert and let certbot patch the vhost.
 nginx_enable_https() {
   local domain="$1" email="$2"
-  ssh_sudo "command -v certbot >/dev/null 2>&1 || { echo 'certbot is not installed on the server (try: apt install certbot python3-certbot-nginx)'; exit 1; }; \
+  ssh_sudo "$(_nginx_certbot_install_script)
 certbot --nginx -n --agree-tos --redirect -m $(shq "$email") -d $(shq "$domain")"
+}
+
+# _nginx_certbot_install_script — remote payload that installs certbot and its
+# nginx plugin when either is missing, with whatever package manager the host
+# has. A fresh server has neither, and asking for a certificate is the moment
+# we know they are needed.
+_nginx_certbot_install_script() {
+  cat <<'EOF'
+if ! command -v certbot >/dev/null 2>&1 || ! certbot plugins 2>/dev/null | grep -q '^\* nginx'; then
+  echo "Installing certbot and its nginx plugin…"
+  if command -v apt-get >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -y >/dev/null && apt-get install -y certbot python3-certbot-nginx >/dev/null
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf install -y certbot python3-certbot-nginx >/dev/null
+  elif command -v yum >/dev/null 2>&1; then
+    yum install -y certbot python3-certbot-nginx >/dev/null
+  elif command -v apk >/dev/null 2>&1; then
+    apk add --no-cache certbot certbot-nginx >/dev/null
+  elif command -v zypper >/dev/null 2>&1; then
+    zypper install -y certbot python3-certbot-nginx >/dev/null
+  else
+    echo "certbot is not installed and no supported package manager was found to install it." >&2; exit 1
+  fi
+  command -v certbot >/dev/null 2>&1 || { echo "certbot installation failed." >&2; exit 1; }
+fi
+EOF
 }
 
 # nginx_remove <domain> — disable a site and reload (used by future teardown).

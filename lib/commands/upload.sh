@@ -50,6 +50,7 @@ cmd_upload() {
   else
     place="mkdir -p $(shq "$parent") && mv -f $(shq "$tmp") $(shq "$rpath")"
   fi
+  place+="$(upload_chown_suffix "$rpath" "$app_root" "${_SSH_APP_USER:-}")"
   if ! step "Placing at ${rpath}" ssh_sudo "$place"; then
     ssh_exec "rm -rf $(shq "$tmp")" >/dev/null 2>&1 || true
     die "Could not place the upload at ${rpath} (need root or passwordless sudo?)."
@@ -57,4 +58,16 @@ cmd_upload() {
 
   ok "Uploaded to ${server}:${rpath}"
   if json_mode; then ui_emit "{\"t\":\"data\",$(json_kv_string kind upload_done),$(json_kv_raw value "{$(json_kv_string path "$rpath")}")}"; fi
+}
+
+# upload_chown_suffix <remote_path> <app_root> <app_user> — the command tail that
+# hands an upload inside the site's tree to the app user. The upload arrives
+# owned by the login user (root on most hosts), and the deploy — which runs git,
+# composer and artisan as the app user — then cannot write to it. Paths outside
+# the app root keep the login user's ownership.
+upload_chown_suffix() {
+  local rpath="$1" app_root="${2%/}" user="$3"
+  [[ -n "$user" && -n "$app_root" ]] || return 0
+  [[ "$rpath" == "$app_root" || "$rpath" == "$app_root"/* ]] || return 0
+  printf ' && chown -R %s:%s %s' "$(shq "$user")" "$(shq "$user")" "$(shq "$rpath")"
 }

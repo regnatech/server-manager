@@ -359,7 +359,7 @@ _git_cmd_deploy_key() {
   # under /var/tmp, which the system is entitled to clean out. A deploy key that
   # evaporates after a month of quiet is a bad surprise.
   local run_user; run_user="$(ssh_app_user_active)"
-  local key_dir="${REMOTE_ETC}/keys/${site}"
+  local key_dir; key_dir="$(deploy_key_dir "$site")"
   local key_path="${key_dir}/deploy_ed25519"
   local kh_path="${key_dir}/known_hosts"
 
@@ -388,7 +388,7 @@ EOF
   if deploy_git_valid "$app_root"; then
     # Pin the key on the checkout itself, by absolute path: this survives any
     # HOME the deploy runs with, and needs no per-user ssh config or host alias.
-    _git_run "$app_root" "git remote set-url origin $(shq "$new_remote") && git config core.sshCommand $(shq "ssh -i ${key_path} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=${kh_path}")" \
+    _git_run "$app_root" "git remote set-url origin $(shq "$new_remote") && git config core.sshCommand $(shq "$(deploy_key_ssh_command "$site")")" \
       || warn "Updated the saved remote, but could not retarget origin on the existing checkout."
   fi
 

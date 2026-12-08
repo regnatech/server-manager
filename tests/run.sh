@@ -38,6 +38,7 @@ source "$ROOT/lib/commands/diff.sh"
 source "$ROOT/lib/commands/release.sh"
 source "$ROOT/lib/commands/uptime.sh"
 source "$ROOT/lib/commands/config.sh"
+source "$ROOT/lib/commands/upload.sh"
 source "$ROOT/lib/deploy/git.sh"
 source "$ROOT/lib/deploy/composer.sh"
 source "$ROOT/lib/deploy/node.sh"
@@ -177,7 +178,74 @@ P="$(db_gen_password)"; t_eq "genpass length" "${#P}" 24
 # Must not abort under pipefail+set -e (regression: tr|head -c SIGPIPE'd → 141).
 ( set -eo pipefail; pp="$(db_gen_password)"; [[ ${#pp} -eq 24 ]] ) \
   && t_eq "genpass pipefail-safe" ok ok || t_eq "genpass pipefail-safe" fail ok
+
+# First deploy of a Laravel app: .env built from .env.example (run locally).
+section_t "first-deploy .env (deploy_laravel_bootstrap_env executed locally)"
+FE="$SBOX/firstenv"; mkdir -p "$FE"
+printf 'APP_NAME=Demo\nAPP_ENV=local\nAPP_KEY=\nAPP_DEBUG=true\nAPP_URL=http://localhost\nDB_CONNECTION=sqlite\n' > "$FE/.env.example"
+FE_OUT="$(deploy_laravel_bootstrap_env "$FE" "https://app.example.com")"
+t_eq   "first env: reports creation"   "$FE_OUT" created
+t_eq   "first env: production"         "$(kv_get "$FE/.env" APP_ENV)" production
+t_eq   "first env: debug off"          "$(kv_get "$FE/.env" APP_DEBUG)" false
+t_eq   "first env: url"                "$(kv_get "$FE/.env" APP_URL)" "https://app.example.com"
+t_true "first env: key generated"      grep -qE '^APP_KEY=base64:.{40,}' "$FE/.env"
+t_eq   "first env: other keys kept"    "$(kv_get "$FE/.env" APP_NAME)" Demo
+t_eq   "first env: one APP_KEY line"   "$(grep -c '^APP_KEY=' "$FE/.env")" 1
+printf 'APP_KEY=keep-me\n' > "$FE/.env"
+FE_OUT2="$(deploy_laravel_bootstrap_env "$FE" "https://app.example.com")"
+t_eq   "first env: existing .env untouched" "$(cat "$FE/.env")" "APP_KEY=keep-me"
+t_eq   "first env: no creation reported"    "$FE_OUT2" ""
+FE2="$SBOX/firstenv-none"; mkdir -p "$FE2"
+t_false "first env: no .env.example fails"  deploy_laravel_bootstrap_env "$FE2" "https://x.io"
 unset -f ssh_script ssh_app_script
+
+t_eq "db name: whole domain"  "$(db_name_for_domain app.mycafe.it)" app_mycafe_it
+t_eq "db name: capped at 32"  "$(db_name_for_domain a-very-long-subdomain.of-a-very-long-domain.example.com | wc -c | tr -d ' ')" 32
+
+# ---------------------------------------------------------------------------
+section_t "first clone (directory + deploy key)"
+REMOTE_ETC="/etc/server-manager"
+CL_SUDO=""; CL_APP=""
+ssh_sudo()     { CL_SUDO="$1"; }
+ssh_app_exec() { CL_APP="$2"; }
+_SSH_APP_USER="www-data"
+deploy_git_clone /var/www/app git@github.com:acme/app.git main app.example.com
+t_true  "clone: creates the root for the app user" grep -qF "install -d -m 755 -o 'www-data' -g 'www-data' '/var/www/app'" <<<"$CL_SUDO"
+t_true  "clone: re-owns an empty root"             grep -qF "chown 'www-data':'www-data' '/var/www/app'" <<<"$CL_SUDO"
+t_true  "clone: root prep lints"                   bash -n <(printf '%s\n' "$CL_SUDO")
+t_true  "clone: pins the site's deploy key"        grep -qF "/etc/server-manager/keys/app.example.com/deploy_ed25519" <<<"$CL_APP"
+t_true  "clone: key pinned before the fetch"       grep -qE "core.sshCommand.*git fetch" <<<"$CL_APP"
+t_true  "clone: lints"                             bash -n <(printf '%s\n' "$CL_APP")
+deploy_git_clone /var/www/app https://github.com/acme/app.git main app.example.com
+t_false "clone: https remote needs no key"         grep -qF "core.sshCommand" <<<"$CL_APP"
+_SSH_APP_USER=""
+deploy_git_clone /var/www/app git@github.com:acme/app.git main
+t_eq    "clone: no app user, plain mkdir"          "$CL_SUDO" "mkdir -p '/var/www/app'"
+t_false "clone: no site, no key"                   grep -qF "core.sshCommand" <<<"$CL_APP"
+unset -f ssh_sudo ssh_app_exec
+
+# ---------------------------------------------------------------------------
+section_t "https (certbot installed on demand)"
+HT=""; ssh_sudo() { HT="$1"; }
+nginx_enable_https app.example.com ops@example.com
+t_true "https: installs certbot when missing"     grep -qF "apt-get install -y certbot python3-certbot-nginx" <<<"$HT"
+t_true "https: also when the nginx plugin is missing" grep -qF "certbot plugins" <<<"$HT"
+t_true "https: then requests the certificate"     grep -qF "certbot --nginx -n --agree-tos --redirect -m 'ops@example.com' -d 'app.example.com'" <<<"$HT"
+t_true "https: install runs before the request"   bash -c 'awk "/apt-get install/{a=NR} /certbot --nginx/{b=NR} END{exit !(a && b && a<b)}" <<<"$1"' _ "$HT"
+t_true "https: lints"                             bash -n <(printf '%s\n' "$HT")
+unset -f ssh_sudo
+
+# ---------------------------------------------------------------------------
+section_t "upload ownership"
+t_eq "upload: inside the app root goes to the app user" \
+  "$(upload_chown_suffix /var/www/app/storage/x.json /var/www/app www-data)" \
+  " && chown -R 'www-data':'www-data' '/var/www/app/storage/x.json'"
+t_eq "upload: the app root itself too" \
+  "$(upload_chown_suffix /var/www/app /var/www/app/ www-data)" \
+  " && chown -R 'www-data':'www-data' '/var/www/app'"
+t_eq "upload: outside the app root untouched" "$(upload_chown_suffix /etc/foo /var/www/app www-data)" ""
+t_eq "upload: sibling with same prefix untouched" "$(upload_chown_suffix /var/www/app2/x /var/www/app www-data)" ""
+t_eq "upload: no app user, no chown" "$(upload_chown_suffix /var/www/app/x /var/www/app '')" ""
 
 # ---------------------------------------------------------------------------
 section_t "app user (who deploys)"
@@ -247,6 +315,10 @@ REMOTE_SITES="/etc/server-manager/sites"; REMOTE_BACKUPS="/var/backups/server-ma
 CUR=git_sha;    deploy_git_sha /a >/dev/null 2>&1 || true
 CUR=git_pull;   deploy_git_pull /a main >/dev/null 2>&1 || true
 CUR=git_reset;  deploy_git_reset /a HEAD~1 >/dev/null 2>&1 || true
+CUR=https;      nginx_enable_https d.io a@b.io >/dev/null 2>&1 || true
+CUR=git_clone;  deploy_git_clone /a git@github.com:o/r.git main d.io >/dev/null 2>&1 || true
+CUR=git_prep;   deploy_git_prepare_root /a >/dev/null 2>&1 || true
+CUR=firstenv;   deploy_laravel_bootstrap_env /a https://d.io >/dev/null 2>&1 || true
 CUR=composer;   deploy_composer /a >/dev/null 2>&1 || true
 CUR=node;       deploy_node /a pnpm >/dev/null 2>&1 || true
 CUR=down;       deploy_laravel_down /a 8.3 >/dev/null 2>&1 || true

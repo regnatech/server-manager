@@ -19,6 +19,14 @@ db_gen_password() {
   head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-24
 }
 
+# db_name_for_domain <domain> — a database/user name unique per site: the whole
+# domain with dots turned into underscores (app.example.com -> app_example_com),
+# capped at MySQL's 32-character user-name limit.
+db_name_for_domain() {
+  local s="${1//[^a-zA-Z0-9]/_}"
+  printf '%s' "${s:0:32}"
+}
+
 # db_is_present — returns 0 if a MariaDB/MySQL server is installed & reachable.
 db_is_present() {
   ssh_exec 'command -v mysql >/dev/null 2>&1 && (command -v mysqld >/dev/null 2>&1 || command -v mariadbd >/dev/null 2>&1 || systemctl list-unit-files 2>/dev/null | grep -qE "^(mariadb|mysql)\.service")'
@@ -152,7 +160,10 @@ EOF
 #   connection to mysql on 127.0.0.1:3306.
 db_set_env_creds() {
   local app_root="$1" name="$2" user="$3" pass="$4"
-  ssh_script <<EOF
+  # As the app user: the .env is normally theirs and 640, so a non-root login
+  # user could not even read it. Falls back to the login user when there is no
+  # app user to switch to.
+  ssh_app_script <<EOF
 set -e
 envf=$(shq "$app_root/.env")
 dbn=$(shq "$name"); dbu=$(shq "$user"); dbp=$(shq "$pass")

@@ -13,6 +13,28 @@ _UPD_MAINT=0
 _UPD_APP_ROOT=""
 _UPD_PHP=""
 
+# _update_first_env <domain> <app_root> <ts> <backup_dir> — a fresh clone has no
+# .env: create one from .env.example with production defaults. When MariaDB is
+# on the server, also create a database and user for the site and write their
+# credentials in, as the interactive 'add' does — a headless 'add' leaves that
+# to the first deploy. An existing .env is never touched.
+_update_first_env() {
+  local domain="$1" app_root="$2" ts="$3" backup_dir="$4" proto="http" out
+  [[ "$SITE_HTTPS" == 1 ]] && proto="https"
+  out="$(step_capture "Creating .env from .env.example" \
+    deploy_laravel_bootstrap_env "$app_root" "${proto}://${domain}")" \
+    || _update_abort "$domain" "$ts" "" "" "$backup_dir" "Could not create the .env."
+  [[ "$out" == *created* ]] || { ok ".env already present — left as is."; return 0; }
+
+  db_is_present 2>/dev/null || { info "No MariaDB/MySQL on the server — keeping the database settings of .env.example."; return 0; }
+  local name; name="$(db_name_for_domain "$domain")"
+  local pass; pass="$(db_gen_password)"
+  step "Creating database '${name}'" db_create "$name" "$name" "$pass" \
+    || _update_abort "$domain" "$ts" "" "" "$backup_dir" "Database creation failed."
+  step "Writing database credentials to .env" db_set_env_creds "$app_root" "$name" "$name" "$pass" \
+    || _update_abort "$domain" "$ts" "" "" "$backup_dir" "Could not write the database credentials."
+}
+
 cmd_update() {
   local domain="${1:-}"
   [[ -n "$domain" ]] || die "Usage: server update <site> [--server <name>] | update --all [--framework <fw>]"
@@ -55,10 +77,15 @@ cmd_update() {
       # Never deployed yet — there's no checkout in ${app_root}. Bootstrap the
       # first deploy by cloning the configured remote.
       step "Cloning ${SITE_GIT_REMOTE} (${SITE_GIT_BRANCH:-main})" \
-        deploy_git_clone "$app_root" "$SITE_GIT_REMOTE" "${SITE_GIT_BRANCH:-main}" \
+        deploy_git_clone "$app_root" "$SITE_GIT_REMOTE" "${SITE_GIT_BRANCH:-main}" "$domain" \
         || _update_abort "$domain" "$ts" "" "" "$backup_dir" "Could not clone ${SITE_GIT_REMOTE} into ${app_root}."
       fresh_clone=1
     fi
+  fi
+
+  # 3b. First deploy of a Laravel app: give it a .env (and a database).
+  if [[ "$fresh_clone" == 1 ]] && _is_laravel_like "$fw"; then
+    _update_first_env "$domain" "$app_root" "$ts" "$backup_dir"
   fi
 
   # 4. Backup.
