@@ -281,6 +281,18 @@ W="$(_ssh_as_app_user "echo 'a b'")"
 t_true "wraps in sudo -u"        grep -qE "sudo -n -u '?www-data'? bash -c" <<<"$W"
 t_true "wrapped payload quoted"  bash -n <<<"$W"
 
+# Interactive app commands (`server php <site> artisan …`) run as the app user too,
+# or caches and logs end up owned by root and the web server cannot rewrite them.
+_SSH_USER="root"; _SSH_BECOME="none"; ssh_set_app_user "www-data"
+IA="$(ssh_interactive() { printf '%s' "$1"; }; ssh_app_interactive /var/www/site 'php artisan optimize')"
+t_true "interactive: runs as app user"   grep -qE "sudo -n -u '?www-data'? bash -c" <<<"$IA"
+t_true "interactive: app environment"    grep -q '/var/tmp/server-manager/home-' <<<"$IA"
+t_true "interactive: lints"              bash -n <<<"$IA"
+ssh_set_app_user ""
+IA="$(ssh_interactive() { printf '%s' "$1"; }; ssh_app_interactive /var/www/site 'php artisan optimize')"
+t_false "interactive: no app user, no sudo" grep -q 'sudo' <<<"$IA"
+_SSH_USER="ubuntu"; _SSH_BECOME="sudo"; ssh_set_app_user "www-data"
+
 # HOME must not be the app tree or an unwritable web-user home: composer and
 # npm write their caches there.
 PRE="$(_ssh_app_prelude /var/www/site)"

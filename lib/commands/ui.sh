@@ -236,7 +236,8 @@ _ui_shell() {
   site_load "$d" >/dev/null 2>&1 || true
   local root="${SITE_APP_ROOT:-/var/www}"
   info "Shell on ${server}:${root} — type 'exit' to return."
-  ssh_app_interactive "$root" 'exec ${SHELL:-bash} -l'
+  # An admin shell: it stays the login user's, not the app user's (who often has no shell).
+  ssh_interactive "cd $(shq "$root") && exec \${SHELL:-bash} -l"
 }
 
 _ui_menu_action() {

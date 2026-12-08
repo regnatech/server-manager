@@ -238,12 +238,21 @@ ssh_interactive() {
   "${SSH_LAUNCHER[@]}" -t "${SSH_OPTS[@]}" "${_SSH_USER}@${_SSH_HOST}" "bash -lc $(shq "$cmd")"
 }
 
-# ssh_app_interactive <dir> <command-string> — interactive variant scoped to a
-# directory with the augmented app PATH.
+# ssh_app_interactive <dir> <command-string> — interactive variant of
+# ssh_app_exec: same environment, and it runs as the app user too. Run as the
+# login user (often root), `server php <site> artisan optimize` left caches and
+# logs owned by root that the web server could then no longer rewrite.
 ssh_app_interactive() {
   local dir="$1" cmd="$2"
-  ssh_interactive "export PATH=\"\$HOME/.local/bin:\$HOME/bin:/usr/local/bin:\$PATH\"; cd $(shq "$dir") && { $cmd
+  local prelude; prelude="$(_ssh_app_prelude "$dir")"
+  local body="${prelude}cd $(shq "$dir") && { $cmd
 }"
+
+  if _ssh_can_become_app_user; then
+    ssh_interactive "$(_ssh_as_app_user "$body")"
+  else
+    ssh_interactive "$body"
+  fi
 }
 
 # ssh_close — drop the master connection for the selected server. This only
